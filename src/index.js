@@ -1,15 +1,31 @@
-/**
- * Welcome to Cloudflare Workers! This is your first worker.
- *
- * - Run `npm run dev` in your terminal to start a development server
- * - Open a browser tab at http://localhost:8787/ to see your worker in action
- * - Run `npm run deploy` to publish your worker
- *
- * Learn more at https://developers.cloudflare.com/workers/
- */
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
 
-export default {
-	async fetch(request, env, ctx) {
-		return new Response('Hello World!');
-	},
-};
+const app = new Hono();
+
+app.use(cors());
+
+app.get('/api/post/:id/comments', async (c) => {
+	const { id } = c.req.param();
+	const { results } = await c.env.DB.prepare(
+		`SELECT * FROM comments WHERE slug = ?`
+	).bind(id).all();
+	return c.json(results);
+});
+app.post('/api/post/:id/comments', async (c) => {
+	const { id } = c.req.param();
+	const { author, body } = await c.req.json();
+	if (!author || !body) {
+		return c.json({ error: 'Missing author or body' }, 400);
+	}
+	const { success } = await c.env.DB.prepare(
+		`INSERT INTO comments (author, body, slug) VALUES (?, ?, ?)`
+	).bind(author, body, id).run();
+	const { results } = await c.env.DB.prepare(
+		`SELECT * FROM comments WHERE slug = ?`
+	).bind(id).all();
+	return c.json(results, 201);
+});
+
+
+export default app;
